@@ -5,7 +5,8 @@ on:
   schedule:
     - cron: "0 0 1,16 * *"
       timezone: "Asia/Shanghai"
-
+permissions:
+  contents: write
 env:
   DEBIAN_FRONTEND: noninteractive
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
