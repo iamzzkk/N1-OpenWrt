@@ -70,10 +70,39 @@ jobs:
           openwrt_files: armsr/armv8/N1/files
 
       - name: Upload N1 firmware to release
+        shell: bash
         run: |
-          tag="OpenWrt_${{ env.FILE_DATE }}"
-          gh release create $tag --repo ${{ github.repository }} --title "$tag" --notes "$(printf '首次使用建议全新刷写\n* 基本信息\nIP: 192.168.10.20\n账户: root\n密码: password')" 2> /dev/null || true
-          gh release upload $tag ${{ env.PACKAGED_OUTPUTPATH }}/*.img.gz --repo ${{ github.repository }} --clobber
+          set -euo pipefail
+
+          tag="OpenWrt_${FILE_DATE}"
+
+          echo "检查固件输出目录"
+          echo "${PACKAGED_OUTPUTPATH:?固件输出路径为空}"
+          ls -lh "$PACKAGED_OUTPUTPATH"
+
+          shopt -s nullglob
+          files=("$PACKAGED_OUTPUTPATH"/*.img.gz)
+
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::未找到 .img.gz 固件文件"
+            exit 1
+          fi
+
+          echo "检查 Release 是否存在"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            echo "创建 Release: $tag"
+            gh release create "$tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$tag" \
+              --notes "$(printf '首次使用建议全新刷写\n* 基本信息\nIP: 192.168.10.20\n账户: root\n密码: password')"
+          fi
+
+          echo "上传 N1 固件"
+          gh release upload "$tag" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+
+          echo "固件上传成功"
 
       - name: Delete old releases
         run: |
