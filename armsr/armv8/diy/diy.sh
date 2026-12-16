@@ -24,5 +24,27 @@ cp -rf clone/amlogic/luci-app-amlogic clone/daepkg/luci-app-dae clone/passwall/l
 cp -rf clone/daepkg/dae clone/daepkg/vmlinux-btf-builtin feeds/packages/net/
 cp -rf clone/daepkg/luci-lib-daeuniverse feeds/luci/libs/
 
+# VIKINGYFY HomeProxy & Sing-Box
+echo "Adding VIKINGYFY HomeProxy and Sing-Box..."
+
+git clone --depth=1 --filter=blob:none --sparse \
+  -b main https://github.com/VIKINGYFY/packages.git clone/viking
+
+git -C clone/viking sparse-checkout set luci-app-homeproxy sing-box
+
+# Check downloaded packages
+test -f clone/viking/luci-app-homeproxy/Makefile
+test -f clone/viking/sing-box/Makefile
+
+# Remove old packages
+rm -rf feeds/luci/applications/luci-app-homeproxy
+rm -rf feeds/packages/net/sing-box
+
+# Install new packages
+cp -a clone/viking/luci-app-homeproxy feeds/luci/applications/
+cp -a clone/viking/sing-box feeds/packages/net/
+
+echo "HomeProxy and Sing-Box added successfully."
+
 # Clean packages
 rm -rf clone
