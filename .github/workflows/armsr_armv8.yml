@@ -69,6 +69,15 @@ jobs:
           builder_name: nantayo
           openwrt_files: armsr/armv8/N1/files
 
+      - name: Upload firmware to Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: N1-OpenWrt-${{ env.FILE_DATE }}
+          path: ${{ env.PACKAGED_OUTPUTPATH }}/*.img.gz
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
       - name: Upload N1 firmware to release
         shell: bash
         run: |
