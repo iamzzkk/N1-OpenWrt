@@ -12,7 +12,7 @@ git -C clone/honk-feed fetch --depth=1 https://github.com/daeuniverse/openwrt-pa
 git -C clone/honk-feed checkout -q --detach FETCH_HEAD
 python3 "$(dirname "$0")/honk.py" clone/honk-feed/honk
 git clone https://github.com/ophub/luci-app-amlogic --single-branch --depth=1 clone/amlogic
-if [[ $PROFILE == Full ]]; then
+if [[ $N1_PROFILE == Full ]]; then
   git clone https://github.com/Zerogiven-OpenWRT-Packages/luci-app-podman --single-branch --depth=1 feeds/luci/applications/luci-app-podman
   echo "podman=$(git -C feeds/luci/applications/luci-app-podman rev-parse HEAD)" >> "$GITHUB_WORKSPACE/sources.txt"
 fi

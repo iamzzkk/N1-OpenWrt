@@ -60,7 +60,7 @@ jobs:
         profile: ${{ fromJSON(inputs.profile == 'Lite' && '["Lite"]' || inputs.profile == 'Full' && '["Full"]' || '["Lite","Full"]') }}
     runs-on: ubuntu-24.04
     env:
-      PROFILE: ${{ matrix.profile }}
+      N1_PROFILE: ${{ matrix.profile }}
       CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@v4
@@ -94,7 +94,7 @@ jobs:
       - name: Load N1 custom config
         run: |
           cp armsr/armv8/N1/.config openwrt/.config
-          if [[ $PROFILE == Full ]]; then cat armsr/armv8/N1/full.config >> openwrt/.config; fi
+          if [[ $N1_PROFILE == Full ]]; then cat armsr/armv8/N1/full.config >> openwrt/.config; fi
 
       - uses: actions/cache@v4
         with:
@@ -121,7 +121,7 @@ jobs:
       - name: Package N1 firmware
         uses: ophub/amlogic-s9xxx-openwrt@86a853ab5f4f613f47eb91ed1dcda99f65265006
         with:
-          openwrt_path: openwrt/bin/targets/armsr/armv8/*rootfs.tar.gz
+          openwrt_path: openwrt/n1-rootfs.tar.gz
           openwrt_board: s905d
           kernel_usage: flippy
           openwrt_kernel: 6.12.y
