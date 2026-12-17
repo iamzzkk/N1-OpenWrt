@@ -1,0 +1,20 @@
+#!/bin/sh
+set -u
+failed=0
+uname -r
+ip route show default
+for key in all.send_redirects eth0.send_redirects all.rp_filter; do
+    value=$(sysctl -n "net.ipv4.conf.$key")
+    echo "$key=$value"
+    [ "$value" = 0 ] || failed=1
+done
+[ -s /sys/kernel/btf/vmlinux ] || { echo "Missing kernel BTF"; failed=1; }
+grep -E '^[[:space:]]*(lan_interface|wan_interface|listen|ui):' /etc/honk/config.dae
+honk-core --version || failed=1
+ethtool eth0 | grep -E 'Speed|Duplex|Link detected'
+if pidof honk-core >/dev/null; then
+    bpftool net || failed=1
+else
+    echo 'Honk stopped. Start it after configuring nodes and routes.'
+fi
+exit "$failed"

@@ -1,27 +1,74 @@
-name: Build ImmortalWrt-25.12 for armsr_armv8
-
+name: Build N1 ImmortalWrt 25.12
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [Both, Lite, Full]
+        default: Both
+        description: Firmware profile
+      publish:
+        type: boolean
+        default: false
+        description: Publish to Releases after verification
   schedule:
     - cron: "0 0 1,16 * *"
-      timezone: "Asia/Shanghai"
+      timezone: Asia/Shanghai
+    - cron: "0 18 * * 0"
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: n1-${{ github.ref }}
+  cancel-in-progress: false
 env:
   DEBIAN_FRONTEND: noninteractive
-  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   REPO_BRANCH: openwrt-25.12
   REPO_URL: https://github.com/immortalwrt/immortalwrt
   TZ: Asia/Shanghai
 
 jobs:
-  build:
+  plan:
     runs-on: ubuntu-24.04
-
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@main
-
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/test.sh
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [[ $SCHEDULE == '0 18 * * 0' ]]; then
+            python3 scripts/check-honk.py
+            if git diff --quiet versions.env; then exit 0; fi
+          fi
+          echo "build=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.build == 'yes'
+        with:
+          name: pins
+          path: versions.env
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(inputs.profile == 'Lite' && '["Lite"]' || inputs.profile == 'Full' && '["Full"]' || '["Lite","Full"]') }}
+    runs-on: ubuntu-24.04
+    env:
+      PROFILE: ${{ matrix.profile }}
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pins
       - name: Initialize environment
         run: |
           sudo -E apt-get -qq update > /dev/null
@@ -46,24 +93,33 @@ jobs:
 
       - name: Load N1 custom config
         run: |
-          mv armsr/armv8/N1/.config openwrt/.config
+          cp armsr/armv8/N1/.config openwrt/.config
+          if [[ $PROFILE == Full ]]; then cat armsr/armv8/N1/full.config >> openwrt/.config; fi
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /workdir/openwrt/dl
+            /workdir/openwrt/.ccache
+          key: n1-25.12-${{ matrix.profile }}-${{ github.run_id }}
+          restore-keys: n1-25.12-${{ matrix.profile }}-
 
       - name: Download package
         working-directory: ./openwrt
         run: |
           make defconfig
-          for pkg in honk luci-app-honk luci-app-homeproxy sing-box; do
-            grep -Fxq "CONFIG_PACKAGE_${pkg}=y" .config || { echo "Missing $pkg"; exit 1; }
-          done
+          bash "$GITHUB_WORKSPACE/scripts/verify.sh" config
           make download -j$(( $(nproc) * 2 ))
 
       - name: Compile rootfs
         working-directory: ./openwrt
         run: |
-          make -j$(( $(nproc) + 1 )) || make -j1 V=s
+          set -o pipefail
+          make -j$(( $(nproc) + 1 )) 2>&1 | tee build.log || make -j1 V=s 2>&1 | tee -a build.log
+          bash "$GITHUB_WORKSPACE/scripts/verify.sh" rootfs
 
       - name: Package N1 firmware
-        uses: ophub/amlogic-s9xxx-openwrt@main
+        uses: ophub/amlogic-s9xxx-openwrt@86a853ab5f4f613f47eb91ed1dcda99f65265006
         with:
           openwrt_path: openwrt/bin/targets/armsr/armv8/*rootfs.tar.gz
           openwrt_board: s905d
@@ -72,50 +128,56 @@ jobs:
           builder_name: nantayo
           openwrt_files: armsr/armv8/N1/files
 
-      - name: Upload firmware to Actions
-        uses: actions/upload-artifact@v4
+      - name: Verify image and collect metadata
+        run: bash scripts/collect.sh
+      - uses: actions/upload-artifact@v4
         with:
-          name: N1-OpenWrt-${{ env.FILE_DATE }}
-          path: ${{ env.PACKAGED_OUTPUTPATH }}/*.img.gz
+          name: firmware-${{ matrix.profile }}
+          path: dist/
           if-no-files-found: error
-          retention-days: 3
           compression-level: 0
-
-      - name: Upload N1 firmware to release
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          tag="OpenWrt_${FILE_DATE}"
-
-          echo "检查固件输出目录"
-          echo "${PACKAGED_OUTPUTPATH:?固件输出路径为空}"
-          ls -lh "$PACKAGED_OUTPUTPATH"
-
-          shopt -s nullglob
-          files=("$PACKAGED_OUTPUTPATH"/*.img.gz)
-
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::未找到 .img.gz 固件文件"
-            exit 1
-          fi
-
-          echo "检查 Release 是否存在"
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null; then
-            echo "创建 Release: $tag"
-            gh release create "$tag" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "$tag" \
-              --notes "$(printf '首次使用建议全新刷写\n* 基本信息\nIP: 192.168.10.20\n账户: root\n密码: password')"
-          fi
-
-          echo "上传 N1 固件"
-          gh release upload "$tag" "${files[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
-
-          echo "固件上传成功"
-
-      - name: Delete old releases
-        run: |
-          gh release list --repo ${{ github.repository }} --limit 100 --json tagName --jq '.[].tagName' | tail -n +3 | while read -r tag; do gh release delete "$tag" --repo ${{ github.repository }} --cleanup-tag --yes; done
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: logs-${{ matrix.profile }}
+          include-hidden-files: true
+          path: |
+            sources.txt
+            openwrt/.config
+            openwrt/build.log
+            openwrt/logs/
+            openwrt/bin/targets/armsr/armv8/*.manifest
+  promote:
+    needs: build
+    if: github.event.schedule == '0 18 * * 0'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pins
+      - run: |
+          git add versions.env
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Update Honk after both N1 builds passed"
+          git push origin HEAD:master
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/master' && (inputs.publish || github.event.schedule == '0 0 1,16 * *')
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: dist
+      - run: bash scripts/release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

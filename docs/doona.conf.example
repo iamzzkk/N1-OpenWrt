@@ -1,0 +1,16 @@
+# On the SSH tunnel client, after creating the administrator through localhost.
+server {
+    listen 443 ssl;
+    server_name doona.example.com;
+    ssl_certificate /etc/nginx/doona.crt;
+    ssl_certificate_key /etc/nginx/doona.key;
+    allow 192.168.10.50;
+    deny all;
+    location / {
+        proxy_pass http://127.0.0.1:9527;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_buffering off;
+    }
+}
