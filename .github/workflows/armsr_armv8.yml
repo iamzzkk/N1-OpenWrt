@@ -41,7 +41,7 @@ jobs:
         run: |
           ./scripts/feeds update -a
           bash $GITHUB_WORKSPACE/armsr/armv8/diy/diy.sh
-          ./scripts/feeds update -a
+          ./scripts/feeds update -i -a
           ./scripts/feeds install -a
 
       - name: Load N1 custom config
@@ -52,6 +52,9 @@ jobs:
         working-directory: ./openwrt
         run: |
           make defconfig
+          for pkg in honk luci-app-honk luci-app-homeproxy sing-box; do
+            grep -Fxq "CONFIG_PACKAGE_${pkg}=y" .config || { echo "Missing $pkg"; exit 1; }
+          done
           make download -j$(( $(nproc) * 2 ))
 
       - name: Compile rootfs
