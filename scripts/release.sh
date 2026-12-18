@@ -22,5 +22,3 @@ for manifest in *.manifest; do
   fi
 done
 gh release create "$tag" ./* --target "$GITHUB_SHA" --title "$tag" --notes-file ../notes.md
-gh release list --limit 100 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName | select(test("^OpenWrt_[0-9]{8}_[0-9]+$"))' |
-  tail -n +6 | while read -r old; do gh release delete "$old" --yes --cleanup-tag; done

@@ -9,8 +9,8 @@ on:
         description: Firmware profile
       publish:
         type: boolean
-        default: false
-        description: Publish to Releases after verification
+        default: true
+        description: 编译成功后发布到 Releases（仅 master，取消勾选则只测试）
   schedule:
     - cron: "0 0 1,16 * *"
       timezone: Asia/Shanghai

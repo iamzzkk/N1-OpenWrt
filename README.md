@@ -31,7 +31,7 @@ ssh -N -L 9527:127.0.0.1:9527 root@192.168.10.20
 
 ## 构建和更新
 
-- [Actions](https://github.com/iamzzkk/N1-OpenWrt/actions/workflows/armsr_armv8.yml) 可选 Lite、Full 或 Both。手动默认只测试，勾选 publish 才会从 master 发布。每月 1 日和 16 日北京时间零点定时构建并发布两版。
+- [Actions](https://github.com/iamzzkk/N1-OpenWrt/actions/workflows/armsr_armv8.yml) 可选 Lite、Full 或 Both。手动编译默认勾选 `publish`，master 分支构建成功后自动发布。取消勾选可仅测试。每月 1 日和 16 日北京时间零点定时构建并发布两版。
 - 每周自动检测正式版和 beta，跳过 debug。核对 ARM64 musl Full 的 SHA-256 和官方 feed，两个版本均编译打包成功才更新 [versions.env](versions.env)。失败保留原固定版本。回滚时还原该文件并重新测试。
 - 下载对应镜像和校验文件，在同目录执行 `sha256sum -c N1-Lite-SHA256SUMS` 或 Full 对应命令，需同时下载清单和构建信息。manifest 记录打包前的 rootfs，实际内核请以镜像来源文件名和开机后的 uname -r 为准。
-- 新格式正式发布保留最近五个，旧格式及手动标签不参与清理。测试产物保留七天。失败日志可从 Actions 下载。
+- Release、发布附件及标签由你手动删除，工作流不按时间或数量清理。Actions 中的临时固件附件保留七天，过期不影响 Release。失败日志可从 Actions 下载。
